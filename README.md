@@ -1,8 +1,8 @@
-# Corporate IS — Lab 8
+# Corporate IS — Lab 9
 
-Лабораторная работа №8: **Фронтенд на React + TypeScript — контракт API из OpenAPI, каталог на TanStack Query и React Router**.
+Лабораторная работа №9: **Вход по JWT, корзина, заказы и раздел менеджера в React**.
 
-Интернет-магазин на Django: каталог и поиск PostgreSQL, корзина, заказы с промокодами и письмами, личный кабинет, панель менеджера, REST API с JWT, production-подобный стенд. В лабораторной №8 добавлен SPA-фронтенд: OpenAPI-схема и генерация TypeScript-типов, каталог с фильтрами в адресе, карточка товара и отзывы, TanStack Query, React Router 8 в режиме данных, Vitest + MSW, подсказка при опечатке, хлебные крошки и общий debounce текстовых фильтров.
+Интернет-магазин на Django: каталог и поиск PostgreSQL, корзина, заказы с промокодами и письмами, личный кабинет, панель менеджера, REST API с JWT, production-подобный стенд, SPA на React 19 + TypeScript 7. В лабораторной №9 SPA получил вход и регистрацию по JWT, автообновление токена одним запросом, гостевую корзину с переносом на сервер, protected-маршруты в загрузчиках, формы на React Hook Form + Zod, кабинет заказов, ленивый раздел менеджера, оптимистичное изменение количества, Playwright E2E, форму отзыва, пагинацию заказов и модальное подтверждение действий менеджера.
 
 ## Стек
 
@@ -14,6 +14,7 @@
 - `django-debug-toolbar` 9.0.0 (dev), `ruff==0.17.1`, `pre-commit==4.7.0`, `coverage==7.16.2`
 - `drf-spectacular==0.30.0`, генератор типов `openapi-typescript@7.13.0` (через npx)
 - Фронтенд: React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, TanStack Query 5.108.9, React Router 8.5.5, `openapi-fetch` 0.17.0; Vitest 5.1.2, Testing Library 16.3.3, MSW 3.0.12, `oxlint` 1.97.0; в Docker — `node:24-slim`
+- `react-hook-form` 7.94.0, `zod` 4.6.7, `@hookform/resolvers` 7.0.22, `@playwright/test` 1.66.1
 
 ## Что реализовано
 
@@ -110,13 +111,13 @@ docker compose exec web coverage report --fail-under=80
 docker compose exec web coverage html     # htmlcov/index.html на хосте
 ```
 
-`config/settings/test.py` использует `MD5PasswordHasher`, чтобы не тратить время на медленный хешер: 34 теста идут менее секунды. Запуск без `--settings=config.settings.test` тоже корректен. `coverage` настроен в `pyproject.toml`; `.coverage` и `htmlcov/` в `.gitignore`.
+`config/settings/test.py` использует `MD5PasswordHasher`, чтобы не тратить время на медленный хешер: 41 тест идёт менее секунды. Запуск без `--settings=config.settings.test` тоже корректен. `coverage` настроен в `pyproject.toml`; `.coverage` и `htmlcov/` в `.gitignore`.
 
 ## Тесты и покрытие
 
-- **34 теста, все OK**: 14 тестов каталога (12 из lab5 и 2 новых API-теста подсказок), 2 теста корзины, 7 тестов сервисов заказов, 3 теста HTML-представлений заказов, 5 API-тестов JWT/заказов/прав, 1 дополнительный тест и 2 теста hotfix-валидатора телефона.
+- **41 тест, все OK**: 34 теста из lab8 (включая 2 API-теста подсказок), 5 новых API-тестов SPA (регистрация, me, merge корзины, delivery_method, allowed_transitions), контрактный тест OpenAPI и API-тест обязательного комментария при отмене менеджером.
 - Дополнительный тест: `cart/tests/test_api.py::CartApiStockLimitTests::test_patch_quantity_more_than_stock_is_limited` — `PATCH /api/cart/items/<id>/` с количеством 999 для товара с остатком 3 возвращает `quantity=3`, `count=3`, `total=3000.00`.
-- `coverage report` после добавления lab8: **TOTAL 1057 statements, 138 missed, 87%** (порог `--fail-under=80` пройден). Наименее покрыты `seed_catalog` (0%, демонстрационная команда), HTML-ветки корзины/заказов и admin-действия; критические сервисы заказов и API — 88–96%.
+- `coverage report` после lab9: **TOTAL 1148 statements, 138 missed, 88%** (порог `--fail-under=80` пройден). Наименее покрыты `seed_catalog` (0%, демонстрационная команда), HTML-ветки корзины/заказов и admin-действия; критические сервисы заказов и API — 88–96%.
 - Проверено, что 29 исходных тестов после включения JWT дают ожидаемое изменение: тест отзыва каталога с анонимным POST теперь ждёт 401 вместо 403.
 
 ## Ручные проверки
@@ -277,7 +278,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec db sh -c 'pg
 - Ветка `hotfix/1.0.1` создана от `main` (не от `develop`), чтобы исправление попало в работающую версию без незавершённых изменений.
 - `orders/validators.py::normalize_phone()` приводит российские номера к `+7XXXXXXXXXX`: `+7 913 123-45-67`, `8 (913) 123-45-67`, `89131234567`, `9131234567` → `+79131234567`; короткие/иностранные/нечисловые значения → `ValidationError`.
 - `CheckoutForm.clean_phone()` использует валидатор (ошибка под полем формы); `CheckoutSerializer.validate_phone()` переводит Django `ValidationError` в DRF `ValidationError` (ответ 400 с ошибкой у поля `phone`). Это единое правило для HTML-формы и API.
-- `orders/tests/test_validators.py`: 2 теста (`SimpleTestCase`, `subTest`); API-тесты обновлены: телефон `8 (913) 000-00-00`, после заказа проверяется сохранённый `+79130000000`. Всего 34 теста, все OK.
+- `orders/tests/test_validators.py`: 2 теста (`SimpleTestCase`, `subTest`); API-тесты обновлены: телефон `8 (913) 000-00-00`, после заказа проверяется сохранённый `+79130000000`. После lab8 всего 34 теста, после lab9 — 41.
 - `config/__init__.py` → `__version__ = "1.0.1"`; в `CHANGELOG.md` сверху добавлен раздел `[1.0.1] — 2026-12-19` с описанием исправления.
 - Коммиты: `fix(orders): normalize customer phone number` и `chore(release): 1.0.1`. PR `hotfix/1.0.1 → main` влит merge-коммитом, на коммит слияния поставлен аннотированный тег `v1.0.1`; затем hotfix влит в `develop` merge-коммитом (отдельный PR) и ветка удалена.
 - Стенд обновлён тегом `v1.0.1` (`APP_VERSION=1.0.1`, `up -d --build`): `/healthz/` → 1.0.1; новый заказ через HTTPS с телефоном `8 (913) 555-12-34` сохранён как `+79135551234`, некорректный номер отклоняется.
@@ -323,7 +324,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec db sh -c 'pg
 - `src/router.tsx` — `createBrowserRouter`: `RootLayout` с `ErrorBoundary: RouteError`, `HydrateFallback`, loader каталога/корня через `prefetchQuery` (`categoriesQuery`, `productsQuery`), loader товара через `ensureQueryData(productQuery(slug))`, `RouteError` (404 товара → «Не найдено»), `NotFoundPage` для `*`, вложенные маршруты. `main.tsx` — `QueryClientProvider` + `RouterProvider` + `ReactQueryDevtools`.
 - Компоненты: `CategoryNav` (дерево категорий), `Filters` (управляет URL), `ProductCard` (наведение/фокус → `prefetchQuery(productQuery)`), `Pagination`, `ProductGridSkeleton`, `RootLayout`, `RouteError`, `NotFoundPage`, `ProductPage` (suspense, отзывы), `Reviews`, `Breadcrumbs`.
 - Состояние в адресе: `/?category=books`, `?ordering=-price`; смена сортировки удаляет `page`. Запросы через прокси проверены: всего 30 товаров (20 на странице, `next` с localhost:5173), «Книги» — 8, поиск `q=канбан` — 1 товар, `ordering=-price` первым отдаёт MacBook Air (119990.00), `q=канбон` — 0 и suggestion.
-- `npm run typecheck` / `npm run lint` / `npm run build` — без ошибок (Vite build: 171 modules, JS 366.56 kB / gzip 115.22 kB). `vitest` — **11 тестов, все OK**: 7 базовых (2 catalogParams, 1 categoryTree, 4 CatalogPage) + подсказка, debounce цены, хлебные крошки и ProductList.
+- На момент lab8: `npm run typecheck` / `npm run lint` / `npm run build` — без ошибок (171 modules); `vitest` — 11 тестов. После lab9 — 29 модульных тестов и 3 E2E (см. ниже).
 
 ### Самостоятельные задания (часть 10)
 
@@ -351,7 +352,67 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-- Backend: **34 теста OK**, coverage **87%** (1057 statements, 138 missed); makemigrations — No changes detected; `manage.py check` — no issues.
-- Frontend: **11 тестов OK**, typecheck/lint/build без ошибок.
+- На момент lab8: backend — **34 теста OK**, coverage **87%**; makemigrations — No changes detected; `manage.py check` — no issues; frontend — 11 тестов.
 - В `.pre-commit-config.yaml` добавлены локальные хуки `frontend-lint` (`npm --prefix frontend run lint`) и `frontend-typecheck` (`npm --prefix frontend run typecheck`); для тестов они не блокируют, но запускаются отдельно командой `npm test`.
 - AGENTS.md в корне описывает стек и правила для ИИ-ассистентов; в `README` и `frontend/README.md` описаны запуск, API, тесты и самостоятельные задания.
+
+## Лабораторная №9 — JWT-вход, корзина, заказы и менеджер в React
+
+База: `develop` lab8 `d913d7b`; репозиторий lab9 перенесён с dev-базой lab8.
+
+Демо-пользователи dev-базы: `buyer` / `buyer12345` (создан) и `manager` / `manager12345` (is_staff, группа «Менеджеры магазина», связан с сотрудником); `admin`/`buyer_lab5` остались.
+
+### API для SPA (backend)
+
+- `accounts/api.py`: `POST /api/auth/register/` (RegisterSerializer + `validate_password` django, `create_user`), `GET /api/auth/me/` → `id, username, email, first_name, last_name, is_manager`; `is_manager` вычисляется по праву `orders.change_order`, а не по имени группы; оба адреса подключены в `config/urls.py`; регистрация `AllowAny`, `me` требует вход.
+- `cart/api.py` переписан на `GenericAPIView` + `extend_schema`: в позиции корзины добавлены `slug`, `image`, `stock`; `POST /api/cart/merge/` переносит гостевые `items: [{product, quantity}]` в корзину пользователя через `add_to_cart` в транзакции, скрывает неактивные товары и ограничивает остатком. `GET /api/cart/`, POST items, PATCH/DELETE items — с явной схемой ответов.
+- `orders/serializers.py`: `promo_code` allow_null; новые `allowed_transitions` (только менеджеру, `@extend_schema_field` с ChoiceField по `Order.Status.choices`) и `can_cancel` (владелец + `can_be_cancelled_by_customer`); `CheckoutSerializer.Meta.extra_kwargs = {"delivery_method": {"required": True}}` — устранена ошибка 500 при отсутствии способа получения.
+- `orders/api.py`: фильтр заказов по `status`, `swagger_fake_view` защищает `get_queryset` при генерации схемы; создание заказа отвечает через `self.get_serializer` (с request-контекстом), отмена покупателем и смена статуса менеджером `IsOrderManager`, `allowed_transitions`/`can_cancel` работают по правам.
+- `orders/services.py::change_status`: отмена заказа без непустого комментария запрещена (`OrderError` → 400) — проверка на сервере; покупательская отмена подставляет «Отменён покупателем».
+- `SPECTACULAR_SETTINGS.ENUM_NAME_OVERRIDES`: `OrderStatusEnum`; `spectacular --validate --fail-on-warn --file /tmp/schema.yml` завершается кодом 0 без вывода; `orders/tests/test_spa_api.py` включает контрактный тест через `call_command("spectacular", "--validate", "--fail-on-warn")`.
+- `orders/tests/test_spa_api.py`: тесты регистрации (слабый пароль 400 → 201 и вход), me/is_manager, merge (2+2 при остатке 3 → 3, slug; скрытый пропущен), checkout без delivery_method → 400, allowed_transitions/can_cancel, отмена менеджером без комментария → 400 и с комментарием → 200. Всего **41 backend-тест**, coverage **88%** (1148 statements, 138 missed).
+- После изменений `npm run api:types` обновил `frontend/src/api/schema.d.ts` (Me, Cart, CartItem, Order, OrderStatusEnum, CheckoutRequest, ReviewRequest и др.).
+
+### Фронтенд: токены, сессия, корзина, маршруты
+
+- Установлены `react-hook-form`, `zod`, `@hookform/resolvers`, dev `@playwright/test`; Playwright Chromium установлен (`npx playwright install chromium`).
+- `src/auth/tokens.ts`: access/refresh в `localStorage` (`shop-access`, `shop-refresh`), `save/clear/access/refresh`.
+- `src/api/client.ts`: `openapi-fetch` с auth-middleware; access подставляется в `Authorization`; на 401 сохраняется копия `Request` до отправки (клон нужен для повтора тела), одно общее обновление `refreshAccessToken()` через общий Promise; после успеха исходный запрос повторяется с новым токеном; при неуспехе токены очищаются, `onSessionExpired` сбрасывает me/cart/orders и повтор исполняется без заголовка (открытый каталог сможет ответить). `toApiError` раскладывает `detail`, словари полей DRF и массивы строк в `ApiError(message, fields)`.
+- `src/auth/session.ts`: `meQuery` (staleTime Infinity, отсутствие токенов → null, 401 → null), `login()` сохраняет токены, переносит `guestCart` через `/api/cart/merge/` и чистит localStorage-корзину; `register()`, `logout()`; `requireUser(request)` в loader делает redirect на `/login?next=<pathname+search>`; `requireManager` даёт 403 `data()` для покупателя. `setSessionExpiredHandler` сбрасывает пользовательские кэши.
+- `src/cart/guestCart.ts`: `localStorage['shop-guest-cart']` + `useSyncExternalStore` (стабильный snapshot-кэш, подписки), `add/setQuantity/clear` с ограничением stock и снимком цены `total`; `useCart.ts` отдаёт единый интерфейс `items/count/total/add/setQuantity/isGuest/error` для гостя и пользователя; серверный `cartQuery`; при количестве >0 оптимистично обновляет кэш через `cancelQueries` → immutable `map/filter` → контекст `previous` → `onError` откат → `onSettled` invalidation; `quantity=0` удаляет строку.
+- `src/api/orders.ts`: `ordersQuery({page,status})` с `keepPreviousData`, `orderQuery(id)`. `src/lib/statuses.ts` — `Record<OrderStatus,string>` подписей и переходов; `formatDate` добавлен в `format.ts`.
+- `src/router.tsx`: корневой loader ждёт `meQuery` (шапка сразу знает пользователя); `/checkout`, `/orders`, `/orders/:orderId` — `requireUser`; `/manager/orders` — `requireManager` + `lazy`-импорт `ManagerOrdersPage`; корневой `ErrorBoundary` и `RouteError` с ветками 404/403 («Нет доступа»); `HydrateFallback`; каталог/товар — как в lab8.
+- `RootLayout`: навигация «Корзина: N шт. на …», вход/регистрация или «Мои заказы», «Выйти», «Заказы магазина» только менеджеру; кнопка «Выйти» очищает токены/кэш и ведёт на `/`. `AddToCartButton` используется в `ProductCard` и `ProductPage` (гость/пользователь, остаток stock).
+
+### Формы и страницы
+
+- `LoginPage` / `RegisterPage`: React Hook Form + Zod (`zodResolver`), `applyServerErrors` раскладывает DRF-ошибки по полям, всё остальное → `errors.root`; `next` принимается только если начинается с `/` (защита от открытого redirect).
+- `CheckoutPage`: RHF + Zod (`checkoutSchema`), `useWatch` для способа доставки, поля получателя/телефона/email/адреса/промокода/комментария, `applyServerErrors` в поля и root, очистка карточки корзины после 201, переход на заказ со state justPlaced; `checkoutSchema` проверяет российские телефоны, e-mail, курьер→адрес. Тесты `checkoutSchema` — 7.
+- `CartPage`: гостевые/серверные позиции, `−/+` с aria-label и disabled при stock, итог, `cart.error` role=alert, подсказка о предварительных ценах, ссылка на checkout. `OrdersPage`: свои заказы, **номер страницы из `?page=`**, `keepPreviousData`, `Pagination` с `basePath="/orders"`; `OrderPage`: заказ + история + отмена по `can_cancel`, обновление detail и списка.
+- `ManagerOrdersPage`: фильтр статуса в адресе, страница из адреса + `keepPreviousData`, `Pagination` `basePath="/manager/orders"`, действия по `allowed_transitions`, на время запроса кнопки disabled.
+- **Самостоятельное задание 3:** вместо `window.prompt` — `ManagerActionDialog` (role=dialog, aria-modal, label «Комментарий», autoFocus в textarea, Escape закрывает, возврат фокуса на кнопку, ошибки в role=alert); для отмены комментарий обязателен на клиенте и сервере (API-тест выше). E2E проверяет автофокус, Escape и возврат фокуса.
+
+### Самостоятельные задания и ревью
+
+- **Пункт 1 — отзыв с формы:** `StarRating.tsx` (role=radiogroup, 5 кнопок role=radio, roving tabIndex, ArrowLeft/Right/Up/Down, Home/End, aria-checked, выбор мышью), `ReviewForm.tsx` на RHF + Zod: показывается только после `meQuery`; `POST /api/catalog/products/{slug}/reviews/` через typed client; DRF-ошибка-массив (`["Вы уже оставили отзыв…"]`) → `errors.root` над формой; после 201 сброс формы, сообщение «Спасибо за отзыв!», инвалидация `reviewsQuery(slug)` и `productQuery(slug)`. `Reviews.tsx` размещает форму над списком. Тесты `ReviewForm.test.tsx` с MSW: клавиатурный выбор 5★, отправка и success; ответ 400 списком показан над формой.
+- **Пункт 2 — пагинация заказов:** `Pagination` получил `basePath` (по умолчанию `/`); `OrdersPage` и `ManagerOrdersPage` читают `page` из URL, передают в `ordersQuery` с `keepPreviousData`, рендерят `Pagination` с `/orders` и `/manager/orders`; смена статуса сбрасывает `page`. Тесты `OrdersPage.test.tsx` и `Pagination.test.tsx`.
+- **Пункт 3 — модальное подтверждение:** см. `ManagerActionDialog`, `ManagerOrdersPage`, `test_manager_cancel_requires_comment`; тесты `ManagerActionDialog.test.tsx` (фокус, Escape, обязательный комментарий).
+- **Часть 8 — ревью хука:** `frontend/HOOK_REVIEW.md` — 11 проблем исходного `useSetQuantity` (URL без слеша → 500, fetch мимо typed client, неверный ключ токена, нет cancelQueries, мутация кэша, нет onError/отката, find без проверки, quantity 0, v4 invalidateQueries, onSuccess вместо onSettled, any); исправленный `frontend/src/cart/useSetQuantity.ts` использует `api.PATCH` с `/api/cart/items/{product_id}/`, типы `Cart`, `cancelQueries`, immutable `map/filter`, контекст `previous`, `onError`, `onSettled`.
+
+### Тесты и проверки lab9
+
+```powershell
+docker compose exec web python manage.py test --settings=config.settings.test
+docker compose exec web python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yml
+npm --prefix frontend run typecheck
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend run e2e
+```
+
+- Backend: **41 тест OK**, coverage **88%** (1148 statements, 138 missed); `spectacular --validate --fail-on-warn` — код 0 без вывода; `makemigrations --check --dry-run` — No changes detected.
+- Frontend: **29 модульных тестов OK**: 11 из lab8 + 12 новых тестов методички (checkoutSchema 7, client 2, session 3) + 6 к самостоятельным заданиям (ReviewForm 2, OrdersPage 1, Pagination 1, ManagerActionDialog 2). `typecheck`/`lint` без ошибок, production build успешен (Vite build: main JS 519.36 kB / gzip 160.56 kB; есть предупреждение о размере чанка >500 kB, не ошибка).
+- E2E Playwright Chromium: **3 passed** — (1) гость → корзина → login buyer → checkout с самовывозом → «Заказ оформлен. Спасибо!»; (2) manager → `/manager/orders?status=new` → модалка (фокус/escape/фокус возвращён) → подтверждение → фильтр confirmed; (3) buyer → `/manager/orders` → «Нет доступа».
+- Dev-данные для E2E: `buyer/buyer12345`, `manager/manager12345`; после E2E в dev-базе появились новые заказы, это ожидаемо (см. методичку).
+- Новые npm-зависимости: `react-hook-form`, `zod`, `@hookform/resolvers`, dev `@playwright/test`; браузер Chromium скачан Playwright. `frontend/tsconfig.node.json` включает `vitest.config.ts`, `playwright.config.ts`, `e2e`; `vitest.config.ts` исключает `e2e/**`; `.gitignore` игнорирует `test-results/`, `playwright-report/`.

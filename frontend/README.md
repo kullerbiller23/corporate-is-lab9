@@ -61,3 +61,30 @@ npm test
 11 тестов: 7 базовых из методички (параметры URL, дерево категорий, каталог: выдача, фильтры, сортировка, ошибка), подсказка при пустом поиске, debounce цены (один запрос после паузы), хлебные крошки и тест переписанного `ProductList` с MSW.
 
 Исходная задача ревью и разбор 14 проблем — в [CODE_REVIEW.md](CODE_REVIEW.md).
+
+## Лабораторная №9: JWT, корзина, заказы и менеджер
+
+Демо-пользователи dev-базы: `buyer` / `buyer12345`, `manager` / `manager12345`.
+
+### Что появилось
+
+- `src/auth/tokens.ts` — access/refresh в localStorage; `src/api/client.ts` — auth-middleware: подстановка Bearer, одно общее обновление при 401, повтор исходного запроса (с сохранённой до отправки копией `Request`), обработка `detail`/полей/массивов DRF в `ApiError`.
+- `src/auth/session.ts` — `meQuery`, `login` (переносит гостевую корзину через `POST /api/cart/merge/`), `register`, `logout`, `requireUser`/`requireManager` для загрузчиков; `src/router.tsx` защищает `/checkout`, `/orders`, `/orders/:id`, `/manager/orders` (раздел менеджера — lazy).
+- `src/cart/guestCart.ts` — корзина гостя в `localStorage` через `useSyncExternalStore`; `src/cart/useCart.ts` — единый хук гостя/пользователя с оптимистичным PATCH количества, откатом и `invalidateQueries` в `onSettled`. `src/cart/useSetQuantity.ts` — исправленный хук из ревью.
+- `src/orders/CheckoutPage.tsx`, `src/auth/LoginPage.tsx`, `RegisterPage.tsx` — React Hook Form + Zod и раскладка серверных ошибок (`src/lib/serverErrors.ts`).
+- `src/orders/OrdersPage.tsx`, `OrderPage.tsx` — «Мои заказы», карточка с историей, отмена по `can_cancel`, номер страницы из адреса; `src/manager/ManagerOrdersPage.tsx` — фильтр по статусу, пагинация, действия по `allowed_transitions` с модальным `ManagerActionDialog` (фокус, Escape, возврат фокуса, обязательный комментарий для отмены).
+- `src/components/ReviewForm.tsx`, `StarRating.tsx` — отзыв с клавиатурно-доступной оценкой 1–5★ на RHF + Zod, показ серверной ошибки-списка над формой, инвалидация отзывов и товара.
+- `src/components/Pagination.tsx` принимает `basePath`; `OrdersPage` и `ManagerOrdersPage` используют `keepPreviousData`.
+- `HOOK_REVIEW.md` — 11 проблем исходного хука; `src/test/...` новые тесты client/session/checkoutSchema.
+
+### Проверки
+
+```powershell
+npm run typecheck
+npm run lint
+npm test        # 29 тестов
+npx playwright install chromium   # один раз
+npm run e2e     # 3 e2e, нужен запущенный docker compose up -d
+```
+
+Vitest: 29 тестов. Playwright: 3 сценария (гость→корзина→вход buyer→checkout; manager подтверждает заказ через модальное окно с проверкой фокуса/Escape; buyer получает «Нет доступа» в `/manager/orders`). E2E меняют данные dev-базы.

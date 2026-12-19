@@ -9,6 +9,9 @@ export default function RouteError() {
   if (error instanceof ApiError && error.status === 404) {
     title = 'Не найдено'
     message = 'Такого товара нет или он снят с продажи.'
+  } else if (isRouteErrorResponse(error) && error.status === 403) {
+    title = 'Нет доступа'
+    message = String(error.data)
   } else if (error instanceof ApiError) {
     message = error.message
   } else if (isRouteErrorResponse(error)) {

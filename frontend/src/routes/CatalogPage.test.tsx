@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
@@ -74,7 +74,7 @@ test('текстовые фильтры цены отправляют один �
   )
   renderRoute(<CatalogPage />)
   await screen.findByText('Книга «Чистый код»')
-  requested = []
+  requested.length = 0
   const input = screen.getByLabelText('Цена от')
   fireEvent.change(input, { target: { value: '1' } })
   fireEvent.change(input, { target: { value: '10' } })
@@ -88,8 +88,8 @@ test('текстовые фильтры цены отправляют один �
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 250))
   })
+  await waitFor(() => expect(requested).toHaveLength(1))
 
-  expect(requested).toHaveLength(1)
   expect(new URLSearchParams(requested[0]).get('price_min')).toBe('1000')
   expect(screen.getByTestId('location')).toHaveTextContent('/?price_min=1000')
 })
