@@ -113,6 +113,8 @@ def change_status(order, new_status, *, by, comment=""):
             f"Заказ №{order.pk}: нельзя перейти из «{order.get_status_display()}» "
             f"в «{Order.Status(new_status).label}»."
         )
+    if new_status == Order.Status.CANCELLED and not comment.strip():
+        raise OrderError("Для отмены заказа укажите причину.")
     if new_status == Order.Status.CANCELLED:
         for item in order.items.all():
             Product.objects.filter(pk=item.product_id).update(stock=F("stock") + item.quantity)
